@@ -1,5 +1,15 @@
+use once_cell::sync::Lazy;
+use std::collections::HashMap;
 #[allow(unused_imports)]
 use std::io::{self, Write};
+
+static COMMANDS: Lazy<HashMap<&'static str, fn(&str, Vec<&str>)>> = Lazy::new(|| {
+    let mut m: HashMap<&'static str, fn(&str, Vec<&str>)> = HashMap::new();
+    m.insert("exit", exit_command);
+    m.insert("echo", echo_command);
+    m.insert("type", type_command);
+    return m;
+});
 
 fn main() {
     loop {
@@ -14,32 +24,43 @@ fn main() {
 }
 
 fn call_command(input: String) {
-    let mut cmd = input.trim().split_whitespace();
-    let command = cmd.next();
+    let cmd = input.trim().split(" ").collect::<Vec<&str>>();
+    let command = if cmd.len() > 0 { cmd[0] } else { "" };
+    let args = if cmd.len() > 1 {
+        cmd[1..].to_vec()
+    } else {
+        vec![]
+    };
 
-    match command {
-        Some("exit") => {
-            let code = cmd.next().unwrap_or("0").parse::<i32>().unwrap_or(0);
-            exit_command(code);
-        }
-        Some("echo") => {
-            let str = cmd.collect::<Vec<&str>>().join(" ");
-            echo_command(&str);
-        }
-        _ => {
-            not_found_command(command.unwrap());
-        }
+    if COMMANDS.contains_key(&command) {
+        COMMANDS.get(&command).unwrap()(command, args);
+    } else {
+        not_found_command(command, args);
     }
 }
 
-fn exit_command(code: i32) {
+fn exit_command(_command: &str, args: Vec<&str>) -> () {
+    let code: i32 = if args.len() > 0 {
+        args[0].parse::<i32>().unwrap_or(0)
+    } else {
+        0
+    };
     std::process::exit(code);
 }
 
-fn echo_command(str: &str) {
-    println!("{}", str);
+fn echo_command(_command: &str, args: Vec<&str>) -> () {
+    println!("{}", args.join(" "));
 }
 
-fn not_found_command(command: &str) {
+fn type_command(_command: &str, args: Vec<&str>) -> () {
+    let cmd = if args.len() > 0 { args[0] } else { "" };
+    if COMMANDS.contains_key(&cmd) {
+        println!("{} is a shell builtin", cmd);
+    } else {
+        println!("{}: not found", cmd);
+    }
+}
+
+fn not_found_command(command: &str, _args: Vec<&str>) -> () {
     println!("{}: command not found", command);
 }
