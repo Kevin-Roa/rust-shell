@@ -1,7 +1,10 @@
+use is_executable::IsExecutable;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
+use std::env;
 #[allow(unused_imports)]
 use std::io::{self, Write};
+use std::path::Path;
 
 static COMMANDS: Lazy<HashMap<&'static str, fn(&str, Vec<&str>)>> = Lazy::new(|| {
     let mut m: HashMap<&'static str, fn(&str, Vec<&str>)> = HashMap::new();
@@ -54,8 +57,26 @@ fn echo_command(_command: &str, args: Vec<&str>) -> () {
 
 fn type_command(_command: &str, args: Vec<&str>) -> () {
     let cmd = if args.len() > 0 { args[0] } else { "" };
+    let path = env::var("PATH");
+
     if COMMANDS.contains_key(&cmd) {
         println!("{} is a shell builtin", cmd);
+    } else if path.is_ok() {
+        let separator = if cfg!(windows) { ";" } else { ":" };
+        let paths = path
+            .as_ref()
+            .unwrap()
+            .split(separator)
+            .collect::<Vec<&str>>();
+        for path in paths {
+            let full_path = Path::new(path).join(cmd);
+            if full_path.is_file() && full_path.is_executable() {
+                println!("{} is {}", cmd, full_path.display());
+                return;
+            }
+        }
+        println!("{}: not found", cmd);
+        return;
     } else {
         println!("{}: not found", cmd);
     }
