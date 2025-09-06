@@ -1,10 +1,10 @@
+#[allow(unused_imports)]
 use is_executable::IsExecutable;
 use once_cell::sync::Lazy;
-use std::collections::HashMap;
 use std::env;
-#[allow(unused_imports)]
 use std::io::{self, Write};
 use std::path::Path;
+use std::{collections::HashMap, path::PathBuf};
 
 static COMMANDS: Lazy<HashMap<&'static str, fn(&str, Vec<&str>)>> = Lazy::new(|| {
     let mut m: HashMap<&'static str, fn(&str, Vec<&str>)> = HashMap::new();
@@ -37,6 +37,8 @@ fn call_command(input: String) {
 
     if COMMANDS.contains_key(&command) {
         COMMANDS.get(&command).unwrap()(command, args);
+    } else if get_external_command(command).is_some() {
+        run_external_command(command, args);
     } else {
         not_found_command(command, args);
     }
@@ -57,11 +59,39 @@ fn echo_command(_command: &str, args: Vec<&str>) -> () {
 
 fn type_command(_command: &str, args: Vec<&str>) -> () {
     let cmd = if args.len() > 0 { args[0] } else { "" };
-    let path = env::var("PATH");
 
     if COMMANDS.contains_key(&cmd) {
         println!("{} is a shell builtin", cmd);
-    } else if path.is_ok() {
+        return;
+    }
+
+    let ext_cmd = get_external_command(cmd);
+    if ext_cmd.is_some() {
+        println!("{} is {}", cmd, ext_cmd.unwrap().display());
+        return;
+    }
+
+    not_found(cmd);
+    return;
+}
+
+fn run_external_command(command: &str, args: Vec<&str>) -> () {
+    let ext_cmd = get_external_command(command);
+    if ext_cmd.is_some() {
+        std::process::Command::new(command)
+            .args(args)
+            .spawn()
+            .unwrap()
+            .wait()
+            .unwrap();
+    } else {
+        not_found(command);
+    }
+}
+
+fn get_external_command(command: &str) -> Option<PathBuf> {
+    let path = env::var("PATH");
+    if path.is_ok() {
         let separator = if cfg!(windows) { ";" } else { ":" };
         let paths = path
             .as_ref()
@@ -69,17 +99,17 @@ fn type_command(_command: &str, args: Vec<&str>) -> () {
             .split(separator)
             .collect::<Vec<&str>>();
         for path in paths {
-            let full_path = Path::new(path).join(cmd);
+            let full_path = Path::new(path).join(command);
             if full_path.is_file() && full_path.is_executable() {
-                println!("{} is {}", cmd, full_path.display());
-                return;
+                return Some(full_path.to_path_buf());
             }
         }
-        println!("{}: not found", cmd);
-        return;
-    } else {
-        println!("{}: not found", cmd);
     }
+    return None;
+}
+
+fn not_found(command: &str) -> () {
+    println!("{}: not found", command);
 }
 
 fn not_found_command(command: &str, _args: Vec<&str>) -> () {
